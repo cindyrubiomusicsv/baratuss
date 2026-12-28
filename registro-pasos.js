@@ -188,7 +188,6 @@
         const gRespTel = mover(grupo($('reg-responsable-telefono')));
         const gRespMail = mover(grupo($('reg-responsable-correo')));
         const gRespDui = mover(grupo($('register-dui-menor')));
-        const gAut = mover(grupo($('reg-menor-autorizacion')));
 
         const gMail = mover(grupo($('register-email')));
         const gCodigoCorreo = mover(grupo($('reg-verif-correo-codigo')));
@@ -587,7 +586,7 @@
             Object.assign({}, pasoCodigo, { nodos: [gCodigoCorreoMenor] }),
             {
                 id: 'responsable',
-                nodos: [gRespNombre, gRespRel, gRespTel, gRespMail, gRespDui, gAut],
+                nodos: [gRespNombre, gRespRel, gRespTel, gRespMail, gRespDui],
                 valida: async () => {
                     if (($('reg-responsable-nombre').value || '').trim().length < 3) return '👩‍⚖️ Falta el nombre del responsable.';
                     if (!$('reg-responsable-relacion').value) return '👩‍⚖️ Elegí la relación con la menor.';
@@ -612,7 +611,6 @@
                         return '📱 No pudimos comprobar el teléfono del responsable. Tocá «Confirmar por WhatsApp» y reintentá.';
                     }
                     if (soloDigitos($('register-dui-menor').value).length !== 9) return '🪪 El DUI del responsable lleva 9 números.';
-                    if (!$('reg-menor-autorizacion').checked) return '🔒 El responsable debe autorizar la cuenta.';
                     return null;
                 }
             },

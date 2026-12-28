@@ -2261,7 +2261,6 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
         if (menor.responsableNombre.length < 2) { showToast('👧 Escribí el nombre del responsable legal'); return; }
         if (!menor.responsableRelacion) { showToast('👧 Elegí la relación del responsable'); return; }
         if (!menor.responsableTelefono) { showToast('👧 Escribí el teléfono del responsable legal'); return; }
-        if (!menor.autorizacion) { showToast('👧 El responsable debe autorizar (marcá la casilla)'); return; }
     } else if (!normalizarTelefono(document.getElementById('register-phone').value)) {
         regFalla('Escribí tu teléfono de 8 dígitos (ej. 7000-0000).'); return;
     }
@@ -3564,7 +3563,9 @@ function datosRegMenor() {
         responsableRelacion: ($('reg-responsable-relacion').value || '').trim(),
         responsableTelefono: normalizarTelefono($('reg-responsable-telefono').value),
         responsableCorreo: ($('reg-responsable-correo').value || '').trim(),
-        autorizacion: !!$('reg-menor-autorizacion').checked
+        // El consentimiento ya está implícito en el aviso del formulario (se pide DUI + autorización
+        // de un mayor); ya no hay checkbox. Se marca autorizado al completar los datos del responsable.
+        autorizacion: true
     };
 }
 
