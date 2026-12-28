@@ -1080,13 +1080,20 @@ const Store = {
         return { ok: true, movement: mv, stock: this.stockOf(variantSku) };
     },
 
-    /* ---------- SESIÓN Y PERMISOS (simulados) ----------
-       En producción el rol NO se decide en el navegador: viaja en el JWT de
-       Supabase Auth y lo validan RLS + la Edge Function. Aquí se simula para
-       poder demostrar la restricción dentro de la consola. */
+    /* ---------- SESIÓN Y PERMISOS ----------
+       El rol REAL llega de Supabase (perfil_panel() → role). Aquí va el mapa
+       rol → permisos (Store.can). El veto de menú/vista es otra capa encima;
+       la seguridad real son RLS + RPCs, no este mapa. */
     ROLES: {
-        admin:    { label: 'Administrador', can: ['product.edit', 'product.delete', 'movement.create', 'order.advance'] },
-        vendedor: { label: 'Vendedor',      can: ['movement.create'] }
+        admin:           { label: 'Administrador',      can: ['product.edit', 'product.delete', 'movement.create', 'order.advance', 'clients.view', 'clients.unlock', 'users.manage', 'settings.edit', 'pos.vender', 'cash.view', 'sales.view', 'reparto.view'] },
+        operador:        { label: 'Operador',           can: ['product.edit', 'movement.create', 'order.advance', 'clients.view', 'reparto.view'] },
+        vendedor:        { label: 'Vendedor',           can: ['pos.vender', 'clients.view', 'order.advance', 'movement.create', 'cash.view'] },
+        cajero:          { label: 'Cajero',             can: ['pos.vender', 'cash.view', 'clients.view'] },
+        bodeguero:       { label: 'Bodeguero',          can: ['product.edit', 'movement.create'] },
+        transportista:   { label: 'Transportista',      can: ['reparto.view', 'clients.view'] },
+        contador:        { label: 'Contador',           can: ['sales.view', 'cash.view', 'clients.view'] },
+        community_manager: { label: 'Community Manager', can: ['settings.edit', 'clients.view'] },
+        cliente:         { label: 'Cliente',            can: [] }
     },
 
     session: { user: 'admin', name: 'Administrador', role: 'admin' },

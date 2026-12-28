@@ -133,6 +133,25 @@ const REAL = {
         location.reload();
     },
 
+    /* Perfil de la persona autenticada (rol, estado, cambio de clave pendiente).
+       Viene de la RPC perfil_panel(); si no hay sesión o no hay perfil, null. */
+    async perfilActual() {
+        const t = await this.token();
+        if (!t) return null;
+        const r = await fetch(this.SB_URL + '/rest/v1/rpc/perfil_panel', {
+            method: 'POST',
+            headers: {
+                apikey: this.SB_ANON,
+                Authorization: 'Bearer ' + t,
+                'Content-Type': 'application/json'
+            },
+            body: '{}'
+        });
+        if (!r.ok) return null;
+        const arr = await r.json().catch(() => []);
+        return (Array.isArray(arr) && arr.length) ? arr[0] : null;
+    },
+
     async tabla(consulta) {
         if (this.fuente() === 'directo') {
             const t = await this.token();
@@ -306,7 +325,7 @@ const REAL = {
             this.tabla('despachos?select=*&limit=2000').catch(() => []),
             this.tabla('inventory_movements?select=*&order=creado_en.desc&limit=2000').catch(() => []),
             this.tabla('proveedores?select=*&limit=500').catch(() => []),
-            this.tabla('profiles?select=id,name,email,phone,dui,is_admin,city,created_at&limit=500').catch(() => []),
+            this.tabla('profiles?select=id,name,email,phone,dui,is_admin,role,active,must_change_password,city,created_at&limit=500').catch(() => []),
             this.tabla('config_operativa?select=clave,valor&limit=200').catch(() => []),
             this.tabla('ventas?select=*&order=fecha_compra.desc&limit=2000').catch(() => []),
             this.tabla('insumos?select=*&order=id.asc').catch(() => []),
@@ -319,8 +338,22 @@ const REAL = {
         }
 
         const datos = this.mapear({ inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven, histEst });
-        /* Quien entra al panel publicado es la administradora: se le da el rol completo. */
-        try { if (this.fuente() === 'directo' && typeof Store !== 'undefined' && Store.setRole) Store.setRole('admin'); } catch (e) { }
+        /* El rol de quien entró llega de la base (perfil_panel()), no se
+           inventa. Si no hay perfil o no tiene rol de panel, queda sin acceso:
+           el veto de menú/vista lo deja afuera igual que las RPCs. */
+        try {
+            if (this.fuente() === 'directo' && typeof Store !== 'undefined' && Store.setRole) {
+                const per = await this.perfilActual();
+                if (per && per.role && Store.ROLES[per.role]) {
+                    Store.setRole(per.role);
+                    Store.session.user = per.id || Store.session.user;
+                    Store.session.name = per.name || Store.ROLES[per.role].label;
+                    Store.session.must_change_password = !!per.must_change_password;
+                    Store.session.active = per.active !== false;
+                    Store.saveSession();
+                }
+            }
+        } catch (e) { /* sin perfil = sin rol: queda el default */ }
         Store.hydrate(datos);
 
         /* Insumos reales (la tabla existe): se muestran los de la base, no los de ejemplo. */
@@ -1115,8 +1148,10 @@ const REAL = {
 
         const usuarios = (prof || []).map(u => ({
             id: 'sb-u-' + u.id, nombre: u.name, correo: u.email, telefono: u.phone,
-            ciudad: u.city, rol: u.is_admin ? 'admin' : 'cliente',
-            permisos: u.is_admin ? ['todo'] : []
+            ciudad: u.city,
+            rol: u.role || (u.is_admin ? 'admin' : 'cliente'),
+            estado: u.active === false ? 'inactivo' : (u.must_change_password ? 'pendiente-cambio-clave' : 'activo'),
+            permisos: (u.role && typeof Store !== 'undefined' && Store.ROLES && Store.ROLES[u.role]) ? Store.ROLES[u.role].can.slice() : (u.is_admin ? ['todo'] : [])
         }));
 
         const config = {};

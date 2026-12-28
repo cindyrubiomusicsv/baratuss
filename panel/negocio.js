@@ -56,10 +56,18 @@
         { k: 'clients.view', label: 'Ver clientes' },
         { k: 'clients.unlock', label: 'Desbloquear datos' },
         { k: 'users.manage', label: 'Gestionar usuarios' },
-        { k: 'settings.edit', label: 'Cambiar ajustes' }
+        { k: 'settings.edit', label: 'Cambiar ajustes' },
+        { k: 'pos.vender', label: 'Registrar venta (POS)' },
+        { k: 'cash.view', label: 'Ver y operar caja' },
+        { k: 'sales.view', label: 'Ver reportes de venta' },
+        { k: 'reparto.view', label: 'Ver y confirmar entregas' }
     ];
 
-    const ROL_LABEL = { admin: 'Administrador', vendedor: 'Vendedor', asesor: 'Asesor de venta', contador: 'Contabilidad' };
+    const ROL_LABEL = {
+        admin: 'Administrador', operador: 'Operador', vendedor: 'Vendedor',
+        cajero: 'Cajero', bodeguero: 'Bodeguero', transportista: 'Transportista',
+        contador: 'Contador', community_manager: 'Community Manager', cliente: 'Cliente'
+    };
 
     const ESTILOS = [
         { k: 'coral', label: 'Coral', accent: '#ff9686', dark: '#e07a6a', soft: '#fff1ee' },
