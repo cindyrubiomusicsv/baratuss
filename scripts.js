@@ -2238,6 +2238,9 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     };
     const regLimpiaError = () => { const caja = $('register-error'); if (caja) { caja.style.display = 'none'; caja.textContent = ''; } };
     regLimpiaError();
+    // 📜 TÉRMINOS (22-dic-2026): hay que aceptar términos y privacidad para crear la cuenta.
+    const terminosBox = $('reg-terminos');
+    if (terminosBox && !terminosBox.checked) { regFalla('Tenés que aceptar los términos y condiciones para crear tu cuenta.'); return; }
     // Señal de vida: si al tocar «Crear cuenta» no aparece esto, el clic no llegó al código.
     const cajaVida = $('register-error');
     if (cajaVida) { cajaVida.style.display = ''; cajaVida.style.color = '#8a6b66'; cajaVida.textContent = '⏳ Revisando tus datos…'; }
@@ -5906,6 +5909,26 @@ function initApp() {
                 localStorage.removeItem('baratuss_pending_ticket');
                 setTimeout(() => showTicket(ticket), 800);
             } catch (e) {}
+        }
+    }
+    // 📜 Apertura directa por hash (22-dic-2026): index.html#registro abre el modal
+    // de auth en "Crear cuenta", #login en "Iniciar sesión". Así «Mi cuenta» puede
+    // mandar a crear cuenta sin pasos de más.
+    const hAut = (window.location.hash || '').replace('#', '').toLowerCase();
+    if (hAut === 'registro' || hAut === 'registrarse' || hAut === 'crear-cuenta') {
+        document.getElementById('login-form').style.display = 'none';
+        document.getElementById('register-form').style.display = '';
+        document.getElementById('reset-form').style.display = 'none';
+        document.getElementById('auth-title').textContent = 'Crear cuenta';
+        openModal('auth');
+        if (window.history && window.history.replaceState) {
+            try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch (_e) { }
+        }
+    } else if (hAut === 'login' || hAut === 'entrar') {
+        showLoginForm();
+        openModal('auth');
+        if (window.history && window.history.replaceState) {
+            try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch (_e) { }
         }
     }
 }
