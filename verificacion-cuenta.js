@@ -62,10 +62,13 @@
         if (!f.tel && !f.correo) { cerrar(); toast('✅ ¡Cuenta verificada! Ya podés comprar 💗'); return; }
         const correo = (perfil && perfil.email) || '';
         const tel = (perfil && perfil.phone) || '';
+        const queFalta = (f.correo && f.tel) ? 'tu correo y tu teléfono'
+            : f.correo ? 'tu correo'
+            : 'tu teléfono';
         pintar(`
             <p style="margin:0 0 12px;font-size:.86rem;color:#555">
-                Para comprar con tu cuenta necesitamos confirmar <b>tu correo</b> y <b>tu WhatsApp</b>.
-                Son dos códigos de 6 números. Es una sola vez.
+                Tenés <b>${queFalta}</b> sin confirmar, así que no podemos procesar tu compra
+                hasta que ${(f.correo && f.tel) ? 'los' : 'lo'} confirmés. Es una sola vez.
             </p>
             ${msg ? `<p style="margin:0 0 12px;font-size:.82rem;color:#c2412f;font-weight:600">${msg}</p>` : ''}
 

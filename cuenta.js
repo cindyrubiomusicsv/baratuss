@@ -538,19 +538,35 @@
     /* ---------------- mis datos ---------------- */
     async function cargarDatos() {
         const { data } = await sb.from('profiles')
-            .select('name,email,phone,address,city,dui,codigo_referido,ccf_razon_social,ccf_nit,ccf_nrc,ccf_giro,ccf_direccion')
+            .select('name,email,phone,address,city,dui,codigo_referido,correo_verificado_en,telefono_verificado,ccf_razon_social,ccf_nit,ccf_nrc,ccf_giro,ccf_direccion')
             .eq('id', yo.id).maybeSingle();
         perfil = data || {};
         $('dNombre').value = perfil.name || '';
         $('dCorreo').value = perfil.email || yo.email || '';
         if ($('dUsuario')) $('dUsuario').value = perfil.codigo_referido || '';
         $('dTelefono').value = perfil.phone || '';
+        if ($('dDui')) $('dDui').value = perfil.dui || '';
         $('dDireccion').value = perfil.address || '';
         $('dCiudad').value = perfil.city || '';
+        pintarEstadoDatos();
         pintarCCF();
         const nom = (perfil.name || '').split(' ')[0];
         if (nom) $('hola').textContent = 'Hola, ' + nom;
         pintarInvita();
+    }
+
+    /* Muestra si el correo / teléfono están confirmados o pendientes. */
+    function pintarEstadoDatos() {
+        const corrMsg = $('dCorreoMsg');
+        if (corrMsg) {
+            if (perfil && perfil.correo_verificado_en) {
+                corrMsg.textContent = '✅ Correo confirmado';
+                corrMsg.style.color = '#1a7f4b';
+            } else {
+                corrMsg.textContent = '⏳ Este correo está sin confirmar. Si lo cambiaste, confirmalo para poder comprar.';
+                corrMsg.style.color = '#b9453a';
+            }
+        }
     }
 
     /* ---------------- 🎁 invitá a una amiga ---------------- */
@@ -586,6 +602,35 @@
             city: ($('dCiudad').value || '').trim() || null,
         };
 
+        /* 🪪 DUI: editable por si lo puso mal. El trigger registra el cambio
+           (perfil_cambios) sin bloquear la compra. */
+        const duiEl = $('dDui');
+        if (duiEl) {
+            const duiRaw = (duiEl.value || '').replace(/\D/g, '').slice(0, 9);
+            if (duiRaw && duiRaw.length !== 9) {
+                toast('🪪 El DUI lleva 9 números (ej. 12345678-9).');
+                return;
+            }
+            const duiVal = duiRaw ? duiRaw.slice(0, 8) + '-' + duiRaw.slice(8) : null;
+            cambios.dui = duiVal;
+        }
+
+        /* 📧 Correo: si lo cambió, hay que confirmarlo AL MOMENTO (código de 6).
+           No se actualiza el correo hasta confirmar; si lo deja sin confirmar,
+           queda marcado como «sin confirmar» y no puede comprar. */
+        const correoEl = $('dCorreo');
+        const correoActual = String((perfil && perfil.email) || yo.email || '').trim().toLowerCase();
+        const correoNuevo = String(correoEl ? correoEl.value : '').trim().toLowerCase();
+        if (correoNuevo && correoNuevo !== correoActual) {
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correoNuevo)) {
+                toast('✏️ Escribí un correo válido (ej. nombre@gmail.com).');
+                return;
+            }
+            const confirmado = await confirmarCorreo(correoNuevo, yo.name || '');
+            if (!confirmado) return; // no guarda nada si no se confirmó el correo
+            cambios.email = correoNuevo;
+        }
+
         /* 👤 Nombre de usuario (código de amiga): editable desde el perfil.
            Máximo 8 caracteres (letras/números) y no puede estar tomado. */
         const uEl = $('dUsuario');
@@ -616,6 +661,89 @@
         }
         toast('Datos guardados');
         cargarDatos();
+    }
+
+    /* 📧 Confirmación de correo al momento (código de 6 números).
+       Reusa los endpoints de verificación que ya existen. */
+    async function confirmarCorreo(correo, nombre) {
+        const corrMsg = $('dCorreoMsg');
+        const poner = (t, color) => { if (corrMsg) { corrMsg.textContent = t; corrMsg.style.color = color || '#555'; } };
+
+        // 1) Enviar el código
+        poner('📨 Pidiendo el código a ' + correo + '…', '#555');
+        try {
+            const r = await fetch(SUPABASE_URL + '/functions/v1/enviar-codigo-correo', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY },
+                body: JSON.stringify({ correo, nombre: nombre || '', forzar: true })
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!d || !d.ok) {
+                poner('😕 No pudimos mandar el código: ' + ((d && d.motivo) || 'intentá de nuevo'), '#b9453a');
+                return false;
+            }
+        } catch (e) { poner('😕 Error de conexión al pedir el código', '#b9453a'); return false; }
+
+        // 2) Pedir el código de 6 números (ventana simple, sin tocar la estética del panel)
+        const codigo = await new Promise((res) => {
+            poner('📨 Te mandamos un código a ' + correo + '. Escribí los 6 números para confirmar el cambio de correo.', '#555');
+            const overlay = document.createElement('div');
+            overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;';
+            overlay.innerHTML = `<div style="background:#fff;border-radius:16px;padding:20px;max-width:360px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.2);">
+                <div style="font-weight:800;font-size:1rem;margin-bottom:6px;">📧 Confirmá tu correo</div>
+                <div style="font-size:.8rem;color:#666;margin-bottom:12px;">Te mandamos un código de 6 números a <b>${esc(correo)}</b>. Revisá también el spam.</div>
+                <input id="ccCodigo" inputmode="numeric" maxlength="6" placeholder="6 números" style="width:100%;padding:10px;border:1.5px solid #e6e6e6;border-radius:10px;font-size:1rem;letter-spacing:.3em;text-align:center;box-sizing:border-box;">
+                <div id="ccMsg" style="font-size:.78rem;color:#b9453a;margin-top:8px;min-height:16px;"></div>
+                <div style="display:flex;gap:8px;margin-top:12px;">
+                    <button id="ccOk" style="flex:1;padding:10px;border:none;border-radius:10px;background:#111;color:#fff;font-weight:700;">Confirmar</button>
+                    <button id="ccCancel" style="flex:1;padding:10px;border:1.5px solid #e6e6e6;border-radius:10px;background:#fff;color:#555;font-weight:600;">Cancelar</button>
+                </div>
+            </div>`;
+            document.body.appendChild(overlay);
+            const inp = overlay.querySelector('#ccCodigo');
+            const msg = overlay.querySelector('#ccMsg');
+            inp.focus();
+            overlay.querySelector('#ccCancel').onclick = () => { overlay.remove(); res(null); };
+            overlay.querySelector('#ccOk').onclick = () => {
+                const c = (inp.value || '').replace(/\D/g, '');
+                if (c.length !== 6) { msg.textContent = '✏️ Son 6 números'; return; }
+                overlay.remove(); res(c);
+            };
+            inp.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Enter') {
+                    const c = (inp.value || '').replace(/\D/g, '');
+                    if (c.length === 6) { overlay.remove(); res(c); }
+                }
+            });
+        });
+
+        if (!codigo) { poner('Cancelaste la confirmación del correo. Tu correo sigue como estaba.', '#b9453a'); return false; }
+
+        // 3) Verificar el código
+        poner('⏳ Confirmando…', '#555');
+        try {
+            const ses = await sb.auth.getSession();
+            const tok = ses && ses.data && ses.data.session ? ses.data.session.access_token : '';
+            const r = await fetch(SUPABASE_URL + '/functions/v1/verificar-codigo-correo', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'apikey': SUPABASE_ANON_KEY,
+                    ...(tok ? { 'Authorization': 'Bearer ' + tok } : {})
+                },
+                body: JSON.stringify({ correo, codigo })
+            });
+            const d = await r.json().catch(() => ({}));
+            if (d && d.ok) {
+                poner('✅ Correo confirmado', '#1a7f4b');
+                return true;
+            }
+            const motivo = d && d.motivo === 'expirado' ? '⏰ Venció. Pedí otro código.'
+                : d && d.motivo === 'incorrecto' ? '🤔 No coincide.'
+                : '😕 No se pudo confirmar.';
+            poner(motivo, '#b9453a');
+            return false;
+        } catch (e) { poner('😕 Error de conexión al confirmar', '#b9453a'); return false; }
     }
 
 

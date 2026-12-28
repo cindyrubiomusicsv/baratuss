@@ -567,10 +567,20 @@ Deno.serve(async (req) => {
   if (duenioSesion) {
     const { data: yaVerificada } = await supabase.rpc('cuenta_verificada', { p_uid: duenioSesion });
     if (yaVerificada !== true) {
+      // 📧📲 (22-dic-2026): mensaje ESPECÍFICO según qué dato falte confirmar.
+      const { data: perfilDuenio } = await supabase.from('profiles')
+        .select('telefono_verificado,correo_verificado_en').eq('id', duenioSesion).maybeSingle();
+      const faltaTel = !(perfilDuenio && perfilDuenio.telefono_verificado);
+      const faltaCorreo = !(perfilDuenio && perfilDuenio.correo_verificado_en);
+      let msj;
+      if (faltaTel && faltaCorreo) msj = 'Tenés tu correo y tu teléfono sin confirmar: no podemos procesar tu compra. Confirmalos y volvé a intentar.';
+      else if (faltaCorreo) msj = 'Tenés tu correo sin confirmar: no podemos procesar tu compra. Confirmalo y volvé a intentar.';
+      else if (faltaTel) msj = 'Tenés tu número sin confirmar: no podemos procesar tu compra. Confirmalo y volvé a intentar.';
+      else msj = 'Tu cuenta todavía no está verificada: no podemos procesar tu compra.';
       await liberarTurno(referencia);
       return json({
         ok: false,
-        error: 'Tu cuenta todavía no está verificada: confirmá tu correo y tu WhatsApp y volvé a intentar 💗',
+        error: msj,
         motivo: 'cuenta_sin_verificar',
       }, 409);
     }

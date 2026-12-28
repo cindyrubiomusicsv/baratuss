@@ -191,19 +191,30 @@ header.cuenta{position:sticky;top:0;z-index:20;background:rgba(253,250,249,.92);
     <section class="panel" id="p-datos">
       <div class="card">
         <div class="field"><label>Nombre</label><input id="dNombre" disabled></div>
-        <div class="field"><label>Correo</label><input id="dCorreo" disabled></div>
+        <div class="field">
+          <label>Correo</label>
+          <div style="display:flex;gap:6px;">
+            <input id="dCorreo" style="flex:1;" placeholder="tucorreo@ejemplo.com" autocomplete="off">
+          </div>
+          <div id="dCorreoMsg" class="mini" style="margin-top:4px;"></div>
+        </div>
         <div class="field">
           <label>Nombre de usuario (código de amiga)</label>
           <input id="dUsuario" maxlength="8" placeholder="Ej. CINDY93" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;">
           <div class="mini" style="margin-top:4px;">Máximo 8 caracteres (letras y números). Tus amigas lo escriben al pagar y ganan su descuento.</div>
         </div>
         <div class="field"><label>Teléfono / WhatsApp</label><input id="dTelefono" placeholder="7777-7777"></div>
+        <div class="field">
+          <label>DUI 🪪</label>
+          <input id="dDui" inputmode="numeric" maxlength="10" placeholder="12345678-9" autocomplete="off">
+          <div class="mini" style="margin-top:4px;">Lo pedimos para verificar tu identidad al entregarte el pedido. Si lo escribiste mal, corregilo acá; el cambio queda registrado.</div>
+        </div>
         <div class="field"><label>Dirección de entrega</label><input id="dDireccion" placeholder="Calle, número, colonia"></div>
         <div class="field"><label>Municipio / ciudad</label><input id="dCiudad" placeholder="Santa Tecla"></div>
         <div class="row">
           <button class="btn" id="btnGuardarDatos">Guardar cambios</button>
         </div>
-        <p class="mini" style="margin:10px 0 0;">El DUI no se puede cambiar desde acá: lo revisa la administración.</p>
+        <p class="mini" style="margin:10px 0 0;">Si cambiás tu correo o tu teléfono, te pedimos confirmarlo al momento; mientras no esté confirmado, ese dato queda marcado como «sin confirmar».</p>
       </div>
     </section>
   </div>
@@ -212,7 +223,7 @@ header.cuenta{position:sticky;top:0;z-index:20;background:rgba(253,250,249,.92);
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
-<script src="cuenta.js?v=20261216micuenta"></script>
-<script src="verificacion-cuenta.js?v=20261216micuenta"></script>
+<script src="cuenta.js?v=20261222datos"></script>
+<script src="verificacion-cuenta.js?v=20261222datos"></script>
 </body>
 </html>
