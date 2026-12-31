@@ -103,7 +103,63 @@ function grupoDe(v) {
     return Object.keys(GRUPOS).find(g => GRUPOS[g].indexOf(v) !== -1) || null;
 }
 
+/* ---------- VETO POR ROL (doble candado, capa router) ----------
+   El menú oculta lo que no toca, pero escribir el hash a mano no debe abrir
+   la pantalla. Cada vista exige un permiso (Store.can); si el rol no lo tiene
+   se redirige a la vista segura de ese rol. `null` = libre para todo rol. */
+const VISTA_PERMISO = {
+    resumen:     null,
+    pos:         'pos.vender',
+    calendario:  'order.advance',
+    inventario:  'movement.create',
+    movimientos: 'movement.create',
+    alertas:     'product.edit',
+    insumos:     'product.edit',
+    compras:     'product.edit',
+    catresumen:  'product.edit',
+    pedidos:     'order.advance',
+    contingencias: 'order.advance',
+    reposiciones:  'order.advance',
+    cancelaciones: 'order.advance',
+    devoluciones:  'order.advance',
+    confirmados:   'order.advance',
+    ruta:          'reparto.view',
+    clientes:    'clients.view',
+    ventas:      'sales.view',
+    rendimiento: 'sales.view',
+    analisis:    'sales.view',
+    promociones: 'settings.edit',
+    admin:       'users.manage',
+    usuarios:    'users.manage',
+    asesores:    'users.manage',
+    personal:    'users.manage'
+};
+
+/* Vista segura si un rol intenta abrir algo que no le toca */
+const VISTA_INICIAL_POR_ROL = {
+    admin: 'resumen', operador: 'pedidos', vendedor: 'pos', cajero: 'pos',
+    bodeguero: 'inventario', transportista: 'ruta', contador: 'ventas',
+    community_manager: 'promociones', cliente: 'resumen'
+};
+
+function puedeVerVista(v) {
+    const perm = VISTA_PERMISO[v];
+    if (perm == null) return true;
+    if (typeof Store === 'undefined') return true;
+    return Store.can(perm);
+}
+
+function vistaSegura() {
+    const rol = (Store && Store.session && Store.session.role) || 'cliente';
+    return VISTA_INICIAL_POR_ROL[rol] || 'resumen';
+}
+
 function setView(v) {
+    /* Veto: sin permiso, a la vista segura del rol (nunca se abre por hash) */
+    if (!puedeVerVista(v)) {
+        const segura = vistaSegura();
+        if (segura !== v) { setView(segura); return; }
+    }
     VIEW = v;
     document.querySelectorAll('[data-view]').forEach(b => {
         b.classList.toggle('nav__link--on', b.dataset.view === v);
@@ -1047,11 +1103,41 @@ function confirmDelete() {
    ============================================================ */
 function renderSession() {
     const s = Store.session;
-    $('sessionName').textContent = s.name;
-    $('sessionBox').classList.toggle('session--vend', s.role !== 'admin');
-    $('roleSwitch').value = s.role;
+    if ($('sessionName')) $('sessionName').textContent = s.name;
+    if ($('sessionBox')) $('sessionBox').classList.toggle('session--vend', s.role !== 'admin');
+    if ($('roleSwitch')) {
+        $('roleSwitch').value = s.role;
+        /* En modo real el rol lo decide la base: el selector demo se bloquea para
+           que nadie se auto-ascienda. Solo en muestra se puede simular. */
+        const esReal = (typeof REAL !== 'undefined' && REAL.fuente && REAL.fuente() === 'directo');
+        $('roleSwitch').disabled = esReal;
+    }
     const nota = $('roleNote');
     if (nota) nota.style.display = s.role === 'admin' ? 'none' : 'flex';
+    aplicarVetoMenu();
+}
+
+/* Oculta del menú los botones de vistas que el rol no puede abrir (primera
+   capa del candado; la segunda es el veto en setView). Los grupos que quedan
+   sin items visibles también se ocultan. El admin no se toca (ve todo). */
+function aplicarVetoMenu() {
+    const rol = (Store && Store.session && Store.session.role) || 'cliente';
+    if (rol === 'admin') {
+        document.querySelectorAll('[data-view]').forEach(b => { b.style.display = ''; });
+        document.querySelectorAll('.nav__group, [data-grp]').forEach(g => { g.style.display = ''; });
+        return;
+    }
+    document.querySelectorAll('[data-view]').forEach(b => {
+        const v = b.dataset.view;
+        b.style.display = puedeVerVista(v) ? '' : 'none';
+    });
+    /* Grupo visible solo si le queda al menos un item visible */
+    document.querySelectorAll('.nav__group, [data-grp]').forEach(g => {
+        const items = g.querySelectorAll('[data-view]');
+        let hay = false;
+        items.forEach(i => { if (i.style.display !== 'none') hay = true; });
+        g.style.display = hay ? '' : 'none';
+    });
 }
 
 /* ============================================================
@@ -2161,15 +2247,17 @@ function bind() {
     $('delPass').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('delConfirm').disabled) confirmDelete(); });
 
     /* ---------- SESIÓN ---------- */
-    $('roleSwitch').addEventListener('change', (e) => {
-        Store.setRole(e.target.value);
-        renderSession();
-        renderInventario();
-        if (VIEW === 'pedidos') renderPedidos();
-        toast(e.target.value === 'admin'
-            ? 'Sesión de administrador: control total'
-            : 'Sesión de vendedor: solo movimientos de stock', e.target.value !== 'admin');
-    });
+    if ($('roleSwitch')) {
+        $('roleSwitch').addEventListener('change', (e) => {
+            Store.setRole(e.target.value);
+            renderSession();
+            renderInventario();
+            if (VIEW === 'pedidos') renderPedidos();
+            toast(e.target.value === 'admin'
+                ? 'Sesión de administrador: control total'
+                : 'Sesión de ' + (Store.ROLES[e.target.value] ? Store.ROLES[e.target.value].label : e.target.value), e.target.value !== 'admin');
+        });
+    }
 
     /* ---------- PEDIDOS: filtros ---------- */
 
