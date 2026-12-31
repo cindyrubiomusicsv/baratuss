@@ -152,6 +152,26 @@ const REAL = {
         return (Array.isArray(arr) && arr.length) ? arr[0] : null;
     },
 
+    /* Llama a la edge function admin-usuarios (crear/rol/activar/reset).
+       Usa la sesión: la función valida que sea admin en el servidor. */
+    async adminUsuarios(accion, cuerpo = {}) {
+        const t = await this.token();
+        const r = await fetch(this.SB_URL + '/functions/v1/admin-usuarios', {
+            method: 'POST',
+            headers: {
+                apikey: this.SB_ANON,
+                Authorization: 'Bearer ' + (t || this.SB_ANON),
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ accion, ...cuerpo })
+        });
+        const d = await r.json().catch(() => ({ ok: false, error: 'respuesta_invalida' }));
+        if (!r.ok && !d.ok) {
+            throw new Error(d.mensaje || d.error || ('HTTP ' + r.status));
+        }
+        return d;
+    },
+
     async tabla(consulta) {
         if (this.fuente() === 'directo') {
             const t = await this.token();
@@ -677,17 +697,17 @@ const REAL = {
            ejemplo, y el aviso de arriba lo dice para que nadie se confunda. */
         N.sinTabla = true;
 
-        /* Usuarios del panel ← profiles */
+        /* Usuarios del panel ← profiles (rol real, no admin/cliente aplanado) */
         if (datos.usuarios && datos.usuarios.length) {
             const permisosAdmin = (N.usuarios.find(u => u.rol === 'admin') || {}).permisos || ['*'];
             N.usuarios = datos.usuarios.map((u, i) => ({
                 id: u.id || ('usr-' + i),
                 nombre: u.nombre || u.correo || 'Usuario',
                 email: u.correo || '',
-                rol: u.rol === 'admin' ? 'admin' : 'cliente',
-                estado: 'activo',
+                rol: u.rol || 'cliente',
+                estado: u.estado || 'activo',
                 ultimo: null,
-                permisos: u.rol === 'admin' ? permisosAdmin : [],
+                permisos: u.permisos || (u.rol === 'admin' ? permisosAdmin : []),
                 asesor: null,
                 mfa: false
             }));

@@ -1050,29 +1050,36 @@
     }
 
     function renderUsuarios() {
-        /* No hay tabla de usuarios ni de roles en la base: no se inventan cuentas.
-           Las cuentas reales con acceso están en Clientes → Cuentas con acceso. */
-        N.usuarios = [];
-        const activos = 0;
+        /* Los usuarios salen de la base (aplicarNegocio ya los dejó en N.usuarios).
+           En modo muestra se usan los de ejemplo. No se inventan cuentas acá. */
+        const esReal = (typeof REAL !== 'undefined' && REAL.fuente && REAL.fuente() === 'directo');
+        if (!esReal && !N.usuarios.length) N.usuarios = buildUsuarios();
+        const activos = N.usuarios.filter(u => u.estado === 'activo').length;
         gid('usrKpis').innerHTML = `
             <div class="kpi"><div class="kpi__label">Usuarios</div><div class="kpi__value">${N.usuarios.length}</div><div class="kpi__sub">${activos} activos</div></div>
             <div class="kpi"><div class="kpi__label">Administradores</div><div class="kpi__value">${N.usuarios.filter(u => u.rol === 'admin').length}</div><div class="kpi__sub">acceso total</div></div>
             <div class="kpi kpi--good"><div class="kpi__label">Con doble factor</div><div class="kpi__value">${N.usuarios.filter(u => u.mfa).length}</div><div class="kpi__sub">2FA activo</div></div>
             <div class="kpi kpi--warn"><div class="kpi__label">Suspendidos</div><div class="kpi__value">${N.usuarios.filter(u => u.estado !== 'activo').length}</div><div class="kpi__sub">sin acceso</div></div>`;
 
-        gid('usrBody').innerHTML = `<tr><td colspan="6" style="padding:26px 14px;text-align:center;color:#a08d87">
+        const estadoUsr = (u) => {
+            if (!u || u.estado === 'activo') return '<span class="ng-badge ng-badge--ok">Activo</span>';
+            if (u.estado === 'pendiente-cambio-clave') return '<span class="ng-badge ng-badge--warn">Pendiente de clave</span>';
+            return '<span class="ng-badge">Suspendido</span>';
+        };
+
+        gid('usrBody').innerHTML = (N.usuarios.length ? '' : `<tr><td colspan="7" style="padding:26px 14px;text-align:center;color:#a08d87">
             <div style="font-size:1.6rem">👤</div>
             <b>Todavía no hay usuarios del panel</b>
             <div class="ng-mini" style="margin-top:6px;max-width:460px;margin-left:auto;margin-right:auto">
-                Esta pantalla es para las cuentas de trabajo (vendedores, bodega). Se activa cuando existan esos accesos.
-                Mientras tanto, las cuentas reales de clientas están en <b>Clientes → 🔐 Cuentas con acceso</b>.
-            </div></td></tr>` + N.usuarios.map(u => `<tr class="row-usr" data-usr="${u.id}">
+                Con «＋ Nuevo usuario» creás una cuenta de trabajo (vendedora, bodega, transporte…)
+                y le asignás un rol. La contraseña temporal se fuerza a cambiar al primer ingreso.
+            </div></td></tr>`) + N.usuarios.map(u => `<tr class="row-usr" data-usr="${u.id}">
             <td><b>${esc(u.nombre)}</b><div class="ng-mini">${esc(u.email)}</div></td>
             <td>${esc(ROL_LABEL[u.rol] || u.rol)}</td>
             <td><span class="locked">••••••••</span></td>
             <td>${u.permisos.length ? u.permisos.map(p => `<span class="ng-perm">${esc((PERMISOS.find(x => x.k === p) || {}).label || p)}</span>`).join('') : '<span class="ng-mini">sin permisos</span>'}</td>
             <td>${u.mfa ? '✅' : '—'}</td>
-            <td>${u.estado === 'activo' ? '<span class="ng-badge ng-badge--ok">Activo</span>' : '<span class="ng-badge">Suspendido</span>'}</td>
+            <td>${estadoUsr(u)}</td>
             <td style="text-align:right;"><button class="btn btn--ghost btn--xs" data-usr-open="${u.id}">Permisos</button></td>
         </tr>`).join('');
 
@@ -1147,6 +1154,72 @@
                 u.permisos = [...gid('ngModal').querySelectorAll('[data-perm]')].filter(i => i.checked).map(i => i.dataset.perm);
             }
             N.guardarTodo(); renderUsuarios(); avisar('Permisos actualizados'); cerrarModal();
+        };
+    }
+
+    /* ---------- Alta de usuario de trabajo (cuenta real + rol) ---------- */
+    function abrirNuevoUsuario() {
+        const esReal = (typeof REAL !== 'undefined' && REAL.fuente && REAL.fuente() === 'directo');
+        const rolesOpciones = Object.keys(ROL_LABEL)
+            .filter(r => r !== 'cliente')
+            .map(r => `<option value="${r}" ${r === 'vendedor' ? 'selected' : ''}>${esc(ROL_LABEL[r])}</option>`)
+            .join('');
+
+        const cuerpo = `
+            <div class="ng-ficha">
+                <div class="ng-nota" style="margin-top:0">
+                    <div class="ng-nota__t">Datos de la cuenta de trabajo</div>
+                    <div class="ng-mini">Se crea una cuenta real de acceso al panel con contraseña temporal: al primer ingreso se la obliga a cambiarla.</div>
+                </div>
+                <div class="ng-grid1" style="display:grid;gap:10px">
+                    <div class="ng-dato" style="display:block"><span>Nombre</span><input class="ng-input" id="nuNombre" placeholder="Ej. Fátima Reyes" style="width:100%"></div>
+                    <div class="ng-dato" style="display:block"><span>Correo</span><input class="ng-input" id="nuCorreo" type="email" placeholder="correo@ejemplo.com" style="width:100%"></div>
+                    <div class="ng-dato" style="display:block"><span>Rol</span><select class="ng-input" id="nuRol" style="width:100%">${rolesOpciones}</select></div>
+                    <div class="ng-dato" style="display:block"><span>Contraseña temporal</span><input class="ng-input" id="nuClave" type="text" placeholder="mínimo 8 caracteres" style="width:100%"></div>
+                </div>
+                <div class="ng-mini" style="color:#a08d87" id="nuErr" hidden></div>
+            </div>`;
+
+        abrirModal('Nuevo usuario', esReal ? 'Se crea en el panel ahora' : 'MODO MUESTRA · no se creará en la base', cuerpo, `
+            <button class="btn btn--ghost" onclick="ngCerrar()">Cancelar</button>
+            <button class="btn btn--primary" id="nuBtnCrear">Crear usuario</button>
+        `);
+
+        gid('nuBtnCrear').onclick = async () => {
+            const nombre = (gid('nuNombre').value || '').trim();
+            const correo = (gid('nuCorreo').value || '').trim().toLowerCase();
+            const rol = gid('nuRol').value;
+            const clave = gid('nuClave').value || '';
+
+            if (!nombre || !correo || clave.length < 8) {
+                const e = gid('nuErr'); e.hidden = false;
+                e.textContent = !nombre ? 'Falta el nombre.' : (!correo ? 'Falta el correo.' : 'La contraseña debe tener al menos 8 caracteres.');
+                return;
+            }
+
+            if (!esReal) {
+                /* Modo muestra: simular solo en memoria, avisar que no se guardó. */
+                N.usuarios.push({
+                    id: 'usr-' + (N.usuarios.length + 1), nombre, email: correo, rol,
+                    estado: 'pendiente-cambio-clave',
+                    ultimo: null, permisos: (Store.ROLES[rol] || { can: [] }).can.slice(), asesor: null, mfa: false
+                });
+                N.guardarTodo(); renderUsuarios(); cerrarModal();
+                avisar('⚠ MODO MUESTRA: el usuario NO se creó en la base.');
+                return;
+            }
+
+            const btn = gid('nuBtnCrear'); btn.disabled = true; btn.textContent = 'Creando…';
+            try {
+                const d = await REAL.adminUsuarios('crear', { nombre, correo, rol, clave });
+                avisar('✓ Usuario creado: ' + correo);
+                cerrarModal();
+                await REAL.cargar();
+                if (typeof renderCurrent === 'function') renderCurrent();
+            } catch (err) {
+                const e = gid('nuErr'); e.hidden = false; e.textContent = String(err.message || err);
+                btn.disabled = false; btn.textContent = 'Crear usuario';
+            }
         };
     }
 
@@ -1318,6 +1391,7 @@
         if (gid('btnNuevoCliente')) gid('btnNuevoCliente').addEventListener('click', () => avisar('Alta de clientes: se hace desde la tienda o por importación. No está en esta muestra.'));
         if (gid('btnProvExport')) gid('btnProvExport').addEventListener('click', () => avisar('Exportar proveedores a CSV: pendiente.'));
         if (gid('btnProvNuevo')) gid('btnProvNuevo').addEventListener('click', () => formProveedor(null));
+        if (gid('btnNuevoUsuario')) gid('btnNuevoUsuario').addEventListener('click', () => abrirNuevoUsuario());
 
         /* Delegación: abrir fichas desde tabla o tarjeta */
         document.addEventListener('click', e => {
@@ -1337,5 +1411,6 @@
     window.renderAdmin = renderAdmin;
     window.renderUsuarios = renderUsuarios;
     window.renderAsesores = renderAsesores;
+    window.abrirNuevoUsuario = abrirNuevoUsuario;
 
 })();
