@@ -92,7 +92,7 @@ Deno.serve(async (req) => {
       email: correo,
       password: clave,
       email_confirm: true,
-      user_metadata: { name: nombre, role: rol }
+      user_metadata: { name: nombre, role: rol, admin_created: 'true' }
     });
     if (eCreate) return json({ ok: false, error: eCreate.message, mensaje: 'No se pudo crear la cuenta: ' + eCreate.message }, 400);
 
