@@ -357,14 +357,13 @@ const REAL = {
             if (this.fuente() === 'directo') setTimeout(() => this.abrirLogin(), 900);
         }
 
-        const datos = this.mapear({ inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven, histEst });
-        /* El rol de quien entró llega de la base (perfil_panel()), no se
-           inventa. Si no hay perfil o no tiene rol de panel, queda sin acceso:
-           el veto de menú/vista lo deja afuera igual que las RPCs. */
+        /* El rol de quien entró se resuelve ANTES de mapear, para enmascarar el
+           costo (cost_price) a quien no debe verlo. Llega de perfil_panel(). */
         try {
-            if (this.fuente() === 'directo' && typeof Store !== 'undefined' && Store.setRole) {
+            if (this.fuente() === 'directo') {
                 const per = await this.perfilActual();
-                if (per && per.role && Store.ROLES[per.role]) {
+                this.rolActual = per && per.role ? per.role : 'cliente';
+                if (per && per.role && typeof Store !== 'undefined' && Store.ROLES[per.role]) {
                     Store.setRole(per.role);
                     Store.session.user = per.id || Store.session.user;
                     Store.session.name = per.name || Store.ROLES[per.role].label;
@@ -372,8 +371,12 @@ const REAL = {
                     Store.session.active = per.active !== false;
                     Store.saveSession();
                 }
+            } else {
+                this.rolActual = 'admin';
             }
-        } catch (e) { /* sin perfil = sin rol: queda el default */ }
+        } catch (e) { this.rolActual = 'cliente'; }
+
+        const datos = this.mapear({ inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven, histEst });
         Store.hydrate(datos);
 
         /* Insumos reales (la tabla existe): se muestran los de la base, no los de ejemplo. */
@@ -740,6 +743,12 @@ const REAL = {
 
     mapear({ inv, ord, inc, cup, ree, des, mov, prov, prof, cfg, ven, histEst }) {
 
+        /* Solo admin y contador ven el costo/utilidad: al resto se enmascara a 0
+           para no filtrar el margen (la tienda pública tampoco pide cost_price). */
+        const rol = this.rolActual || 'cliente';
+        const VE_COSTO = rol === 'admin' || rol === 'contador';
+        const ocultarCosto = (n) => VE_COSTO ? n : 0;
+
         const CAT_ICON = { ropa: '👗', calzado: '👟', accesorios: '💍', skincare: '🧴', maquillaje: '💄' };
 
         /* ---- HISTORIAL DE CAMBIOS (de verdad) ----
@@ -798,7 +807,7 @@ const REAL = {
                 department: null,
                 audience: null,
                 style_tags: [],
-                cost_price: Number(r.cost_price) || 0,
+                cost_price: ocultarCosto(Number(r.cost_price) || 0),
                 sale_price: Number(r.sale_price) || 0,
                 original_price: r.original_price != null ? Number(r.original_price) : null,
                 condition: this.etiquetaCondicion(r.condition, r.tipo),
@@ -887,7 +896,7 @@ const REAL = {
                     qty: Number(i.qty) || 1,
                     unit_price: precio,
                     unit_final: precio,
-                    unit_cost: p ? p.cost_price : 0,
+                    unit_cost: p ? ocultarCosto(Number(p.cost_price) || 0) : 0,
                     icon: p ? (CAT_ICON[p.category] || '🛍️') : '🛍️',
                     category: p ? p.category : 'ropa'
                 };
@@ -1065,7 +1074,7 @@ const REAL = {
                     variantSku: p.variants[0].sku,
                     productId: p.id,
                     reason: 'Carga inicial desde Supabase',
-                    unitCost: p.cost_price,
+                    unitCost: ocultarCosto(Number(p.cost_price) || 0),
                     note: 'Stock real + vendido (' + (vendidasPorProducto[p.id] || 0) + ')',
                     ubicacion: 'inventario'
                 });
